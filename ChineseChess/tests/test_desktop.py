@@ -114,7 +114,7 @@ class DesktopTests(unittest.TestCase):
         from xiangqi.learning.network import ModelConfig, PolicyValueNet, save_checkpoint
 
         def wait_for(condition):
-            deadline = monotonic() + 5
+            deadline = monotonic() + 15
             while not condition() and monotonic() < deadline:
                 QTest.qWait(20)
             self.assertTrue(condition())
@@ -149,7 +149,7 @@ class DesktopTests(unittest.TestCase):
         from xiangqi.learning.network import ModelConfig, PolicyValueNet, save_checkpoint
 
         def wait_for(condition):
-            deadline = monotonic() + 8
+            deadline = monotonic() + 15
             while not condition() and monotonic() < deadline:
                 QTest.qWait(20)
             self.assertTrue(condition())
@@ -196,13 +196,49 @@ class DesktopTests(unittest.TestCase):
         window.game.submit(Move((6, 0), (5, 0)))
         previous = window.game.snapshot
         window.load_model(Path("missing-test-model.safetensors"))
-        deadline = monotonic() + 5
+        deadline = monotonic() + 15
         while window._model_loading and monotonic() < deadline:
             QTest.qWait(20)
         self.assertFalse(window._model_loading)
         self.assertTrue(window._model_error)
         self.assertEqual(previous, window.game.snapshot)
         self.assertTrue(window.board.isEnabled())
+
+    def test_real_model_default_search_survives_replies_and_worker_exit(self):
+        path = Path(__file__).resolve().parent.parent / "models" / "best.safetensors"
+        if not path.is_file():
+            self.skipTest("The exported incumbent is required for this regression")
+        window = GameWindow(enable_model_picker=True)
+        self.addCleanup(window.close)
+        window.show()
+
+        def wait_for(condition):
+            deadline = monotonic() + 30
+            while not condition() and monotonic() < deadline:
+                QTest.qWait(20)
+            self.assertTrue(condition(), window._model_error)
+
+        window.load_model(path)
+        wait_for(lambda: window._agent is not None)
+        for _ in range(3):
+            window.game.submit(window.game.request_move().legal_moves[0])
+            window.refresh()
+            wait_for(lambda: window._pending_ai is None)
+            self.assertFalse(window._model_error)
+            self.assertEqual(Side.RED, window.game.snapshot.position.turn)
+
+        window._agent._process.terminate()
+        window._agent._process.join(timeout=5)
+        window.game.submit(window.game.request_move().legal_moves[0])
+        window.refresh()
+        wait_for(lambda: window._pending_ai is None)
+        self.assertTrue(window._model_error)
+        self.assertTrue(window.isVisible())
+        self.assertTrue(window.model_button.isEnabled())
+        window.load_model(path)
+        wait_for(lambda: not window._model_loading)
+        self.assertFalse(window._model_error)
+        self.assertEqual((), window.game.snapshot.history)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,8 @@ from PyQt5.QtWidgets import (
 
 from .board import BoardView
 from .game import Game, IllegalMove, Move, Side, StalePosition
-from .inference import background, load_neural_agent
+from .inference import background
+from .model_process import ProcessAgent
 from .ink import GOLD, INK, MUTED, Seal, font, icon, line, script_family
 
 STYLE = """
@@ -129,6 +130,8 @@ class GameWindow(QMainWindow):
         self._model_path = None
         self._ai_paused = False
         self._model_loading = False
+        self._loading_agent = None
+        self._closing = False
         self._agent = None
         self._pending_ai = None
         self._model_error = ""
@@ -465,15 +468,21 @@ class GameWindow(QMainWindow):
         self._model_error = ""
         self._loading_path = Path(path)
         self._loading_device = device or self._model_device
+        self._loading_agent = ProcessAgent(path, self._model_simulations, self._loading_device)
         self.board.setEnabled(False)
         self.model_button.setEnabled(False)
         self.mode_combo.setEnabled(False)
         self.device_combo.setEnabled(False)
         self.refresh()
-        background(partial(load_neural_agent, path, self._model_simulations, self._loading_device), self._model_loaded)
+        background(self._loading_agent.load, self._model_loaded)
 
     @pyqtSlot(object, str)
     def _model_loaded(self, agent, error):
+        if self._closing:
+            if agent is not None:
+                agent.close()
+            return
+        self._loading_agent = None
         self._model_loading = False
         self.board.setEnabled(True)
         self.model_button.setEnabled(True)
@@ -495,6 +504,8 @@ class GameWindow(QMainWindow):
         self._switch_mode(agent, Game(rules=LearningRules()))
 
     def _switch_mode(self, agent, game):
+        if self._agent is not None and self._agent is not agent:
+            self._agent.close()
         self._agent, self.game = agent, game
         self._model_error = ""
         self._ai_paused = False
@@ -518,7 +529,7 @@ class GameWindow(QMainWindow):
 
     def _schedule_ai(self):
         if (self._agent is None or self._pending_ai is not None or self._model_error
-                or self._model_loading or self._ai_paused):
+                or self._model_loading or self._ai_paused or self._closing):
             return
         game = self.game
         snapshot = game.snapshot
@@ -532,6 +543,8 @@ class GameWindow(QMainWindow):
 
     @pyqtSlot(object, str)
     def _ai_finished(self, move, error):
+        if self._closing or self._pending_ai is None:
+            return
         game, revision = self._pending_ai
         self._pending_ai = None
         if game is self.game and game.snapshot.revision == revision and not self._ai_paused:
@@ -657,6 +670,14 @@ class GameWindow(QMainWindow):
                      "士斜走一步，将帅直走一步，两者都限于九宫。兵卒过河前只能前进，过河后也可以横走一步。\n\n"
                      "将帅不得在同一列无子相隔。轮到一方且无合法走法时，该方告负。"
                      + repetition, "知道了")
+
+    def closeEvent(self, event):
+        self._closing = True
+        if self._loading_agent is not None:
+            self._loading_agent.close()
+        if self._agent is not None:
+            self._agent.close()
+        super().closeEvent(event)
 
 
 def main() -> int:

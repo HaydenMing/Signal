@@ -26,7 +26,7 @@ python -m xiangqi
 
 启动游戏后，点击右上角「加载模型…」，选择远程训练产出的 `.safetensors` 文件。模式下拉菜单提供本地双人、人执红、人执黑和机机对战。人执黑时棋盘自动翻转，模型先走。机机对战由同一模型轮流执红黑，点击「暂停对战」和「继续对战」控制对弈，悔棋时自动暂停。人机模式下，模型已应手时悔棋撤回双方各一步。
 
-推理设备可选 CPU、DirectML GPU 和 CUDA GPU。当前 mcm 环境已检测到 Intel Iris Xe 和 `torch-directml`，可选择「GPU · DirectML」。GPU 推理与落子搜索都在后台线程执行，界面显示实际设备和模型 epoch。切换模式或设备会重新开局。GPU 加载失败时，可选择 CPU 后重新加载权重。DirectML 使用 DirectX 12，Vulkan 和 OpenCL 需要其他推理后端，本版本提供 CPU 和 DirectML 路径。
+推理设备可选 CPU、DirectML GPU 和 CUDA GPU。当前 mcm 环境已检测到 Intel Iris Xe 和 `torch-directml`，可选择「GPU · DirectML」。模型加载、推理与落子搜索在独立常驻进程的固定线程中执行，界面显示实际设备和模型 epoch。切换模式或设备会重新开局。推理进程发生异常时，界面显示错误，可重新加载模型或选择 CPU，诊断信息保存在 `logs/inference.log`。关闭窗口会结束对应的推理进程。DirectML 使用 DirectX 12，Vulkan 和 OpenCL 需要其他推理后端，本版本提供 CPU 和 DirectML 路径。
 
 在 Windows PowerShell 中下载服务器当前最佳模型，脚本会复制远端快照、校验 SHA256 并验证本地推理，再保存到 `models/best.safetensors`。需要已有的服务器 SSH 登录权限。服务器 SSH 恢复连接后运行
 

@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 deps/
 runs/
+logs/
 data/
 vendor/
 *.partial
