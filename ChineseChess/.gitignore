@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+deps/
+runs/
+data/
+vendor/
+*.partial
+*.safetensors
+!models/best.safetensors
+*.nnue
+*.pt
+*.pth
+*.onnx
